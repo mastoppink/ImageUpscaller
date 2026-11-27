@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "imageupscaller"
+version = "0.1.0"
+description = "Upscale gambar ke 4K (3840x2160) dari terminal, dengan detail semaksimal mungkin"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = [
+    "Pillow>=10.0",
+]
+
+[project.scripts]
+imageupscaller = "imageupscaller.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["imageupscaller*"]
