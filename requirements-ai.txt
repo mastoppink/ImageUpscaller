@@ -1,0 +1,21 @@
+# AI dependencies for ImageUpscaller (landscape: Real-ESRGAN + SwinIR).
+#
+# BasicSR 1.4.2 is old and breaks with torchvision >= 0.17
+# (it imports torchvision.transforms.functional_tensor, removed upstream).
+# Pin torch 2.4.1 / torchvision 0.19.1, the known-good combo for BasicSR.
+# If you use a newer torch, patch one line after install (see README):
+#   sed -i 's/from torchvision.transforms.functional_tensor import rgb_to_grayscale/from torchvision.transforms.functional import rgb_to_grayscale/' \
+#     $(python -c "import basicsr, pathlib; print(pathlib.Path(basicsr.__file__).parent)")/data/degradations.py
+torch==2.4.1
+torchvision==0.19.1
+realesrgan
+basicsr
+opencv-python
+numpy
+timm
+Pillow
+pyyaml
+tqdm
+lmdb
+yapf
+scikit-image

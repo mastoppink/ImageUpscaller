@@ -12,7 +12,9 @@ Engine default (`hq`, tanpa GPU / tanpa download model):
 2. **Upscale bertahap** — kalau faktor skalanya besar, naik bertahap maksimal 2× per langkah dengan Lanczos, supaya tepi lebih bersih daripada sekali lompat besar.
 3. **Detail recovery** — Unsharp Mask + penajaman, kontras, dan warna yang lembut setelah upscale.
 
-Engine AI opsional (`--engine ai`, Real-ESRGAN) tersedia untuk tekstur yang lebih halus, tapi butuh install PyTorch + model secara terpisah.
+Engine AI opsional (`--engine ai`, Real-ESRGAN + SwinIR) tersedia untuk tekstur
+yang lebih halus, tapi butuh install PyTorch + model secara terpisah.
+Fokusnya **landscape / foto**, bukan wajah — jadi tidak ada GFPGAN / face restoration.
 
 ## Instalasi
 
@@ -81,12 +83,59 @@ python -m imageupscaller --help
 
 Format input yang didukung: JPG, PNG, WebP, BMP, TIFF.
 
-## Engine AI (opsional)
+## Engine AI (opsional, landscape)
 
 ```bash
-pip install realesrgan basicsr facexlib gfpgan torch torchvision
-python -m imageupscaller foto.jpg --engine ai --scale 4
+# CPU (lambat, untuk tes) atau CUDA (disarankan, butuh GPU NVIDIA):
+./scripts/install-ai.sh        # CPU
+./scripts/install-ai.sh cuda   # CUDA
+# atau manual:
+pip install -r requirements-ai.txt
 ```
+
+Model AI diunduh otomatis saat pertama dipakai, ke `~/.cache/imageupscaller/models/`.
+
+```bash
+python -m imageupscaller --list-ai-models
+
+# Landscape umum — default AI
+python -m imageupscaller foto.jpg --engine ai --ai-model realesrgan-x4plus
+
+# Landscape real-world, model general yang lebih baru
+python -m imageupscaller foto.jpg --engine ai --ai-model realesrgan-general-x4v3
+
+# Landscape rusak / JPEG parah — SwinIR, seimbang
+python -m imageupscaller foto.jpg --engine ai --ai-model swinir-m-real --tile 400
+
+# SwinIR kualitas terbaik, paling berat
+python -m imageupscaller foto.jpg --engine ai --ai-model swinir-l-real --tile 400 --ai-auto-install
+```
+
+| Model AI | Cocok untuk | Ukuran |
+| --- | --- | --- |
+| `realesrgan-x4plus` (default) | Landscape / foto umum | ~67 MB |
+| `realesrgan-general-x4v3` | Foto real-world / landscape | ~5 MB |
+| `swinir-m-real` | Landscape rusak / JPEG parah | ~67 MB |
+| `swinir-l-real` | Landscape rusak, kualitas terbaik | ~143 MB |
+
+Semua model AI fixed 4x, lalu hasilnya di-fit ke target 4K (`--target` / `--mode`
+tetap berlaku). `--tile 400` berguna kalau VRAM / RAM tidak cukup untuk
+memproses gambar utuh sekaligus.
+
+Catatan SwinIR: SwinIR tidak ada paket pip-nya, jadi CLI memakai repo resminya
+(`JingyunLiang/SwinIR`, `main_test_swinir.py --task real_sr`). Clone otomatis
+dengan `--ai-auto-install`, atau manual ke `~/.cache/imageupscaller/swinir`.
+Model classical SwinIR sengaja tidak disertakan — script resminya butuh
+pasangan gambar GT/LQ, tidak cocok untuk satu file input.
+
+**Hasil tes nyata (CPU, 27 Nov 2026):** Real-ESRGAN x4plus berhasil 240×135 →
+960×540 dalam 29 detik; SwinIR M-real berhasil 240×135 → 960×540 dalam 86 detik.
+Di CPU memang lambat — di GPU jauh lebih cepat. Tes ini juga menemukan dua
+jebakan install yang sudah dicatat di `requirements-ai.txt` / `scripts/install-ai.sh`:
+BasicSR 1.4.2 tidak cocok dengan torchvision ≥ 0.17 (import `functional_tensor`
+yang sudah dihapus), jadi torch dipin ke 2.4.1 / torchvision 0.19.1; dan install
+BasicSR dari source butuh `--no-build-isolation` kalau tidak, pip akan
+mengunduh ulang torch CUDA ke build-env.
 
 Kalau paket AI belum terpasang, CLI akan memberitahu cara install-nya, bukan diam-diam fallback ke engine biasa.
 
@@ -105,10 +154,14 @@ ImageUpscaller/
 │   ├── __main__.py      # python -m imageupscaller
 │   ├── cli.py           # argumen CLI, batch, output
 │   ├── upscale.py       # pipeline inti: denoise, Lanczos bertahap, detail
-│   └── ai.py            # engine Real-ESRGAN (opsional)
+│   └── ai.py            # engine AI landscape: Real-ESRGAN + SwinIR (opsional)
+├── scripts/
+│   └── install-ai.sh    # install PyTorch + paket AI (CPU / CUDA)
 ├── tests/
 │   └── test_upscale.py
+│   └── test_ai.py       # registry model AI, fit ke target, pesan error
 ├── requirements.txt
+├── requirements-ai.txt
 ├── pyproject.toml
 └── README.md
 ```

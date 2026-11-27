@@ -7,7 +7,9 @@ Usage examples (see README.md for the full list):
     python -m imageupscaller foto.jpg --mode fill --sharpen 1.3
     python -m imageupscaller folder-foto/ -o hasil/ --recursive
     python -m imageupscaller foto.jpg --scale 4 --format png
-    python -m imageupscaller foto.jpg --engine ai --scale 4
+    python -m imageupscaller foto.jpg --engine ai --ai-model realesrgan-x4plus
+    python -m imageupscaller foto.jpg --engine ai --ai-model swinir-m-real --tile 400
+    python -m imageupscaller --list-ai-models
 """
 
 from __future__ import annotations
@@ -27,7 +29,9 @@ def build_parser() -> argparse.ArgumentParser:
         prog="imageupscaller",
         description="Upscale gambar ke 4K (3840x2160) dengan detail semaksimal mungkin.",
     )
-    p.add_argument("input", help="File gambar, atau folder berisi gambar (batch).")
+    p.add_argument("input", nargs="?", default=None,
+                   help="File gambar, atau folder berisi gambar (batch). "
+                        "Tidak perlu diisi untuk --list-ai-models.")
     p.add_argument(
         "-o", "--output",
         default=None,
@@ -52,7 +56,27 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--engine", choices=["hq", "ai"], default="hq",
         help="hq: Lanczos bertahap + detail enhance, tanpa model (default). "
-             "ai: Real-ESRGAN, butuh install terpisah (lihat README).",
+             "ai: Real-ESRGAN / SwinIR untuk landscape, butuh install terpisah (lihat README).",
+    )
+    p.add_argument(
+        "--ai-model",
+        choices=["realesrgan-x4plus", "realesrgan-general-x4v3", "swinir-m-real", "swinir-l-real"],
+        default="realesrgan-x4plus",
+        help="Model AI untuk --engine ai (default realesrgan-x4plus, landscape). "
+             "Lihat --list-ai-models.",
+    )
+    p.add_argument(
+        "--tile", type=int, default=0,
+        help="Ukuran tile AI untuk hemat VRAM/RAM, mis. 400. 0 = tanpa tile (default, "
+             "paling cepat kalau muat di memori).",
+    )
+    p.add_argument(
+        "--ai-auto-install", action="store_true",
+        help="Untuk model SwinIR: clone repo resmi SwinIR otomatis kalau belum ada.",
+    )
+    p.add_argument(
+        "--list-ai-models", action="store_true",
+        help="Tampilkan daftar model AI landscape dan keluar.",
     )
     p.add_argument(
         "--sharpen", type=float, default=1.0,
@@ -114,6 +138,16 @@ def _collect_inputs(inp: Path, recursive: bool) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
+    if args.list_ai_models:
+        from .ai import list_ai_models
+
+        print(list_ai_models())
+        return 0
+
+    if not args.input:
+        print("error: input diperlukan, mis. python -m imageupscaller foto.jpg", file=sys.stderr)
+        return 2
+
     if not (0 <= args.sharpen <= 2):
         print("error: --sharpen harus 0..2", file=sys.stderr)
         return 2
@@ -161,7 +195,16 @@ def main(argv: list[str] | None = None) -> int:
             if args.engine == "ai":
                 from .ai import ai_upscale_file
 
-                sw, sh, (dw, dh) = ai_upscale_file(src, dst, scale=int(args.scale or 4))
+                sw, sh, (dw, dh) = ai_upscale_file(
+                    src, dst,
+                    model=args.ai_model,
+                    scale=int(args.scale or 4),
+                    tile=args.tile,
+                    target=target,
+                    mode=args.mode,
+                    auto_install_swinir=args.ai_auto_install,
+                    quality=args.quality,
+                )
             else:
                 sw, sh, (dw, dh) = upscale_file(
                     src, dst,
